@@ -691,7 +691,7 @@ let adminOk=false;
 $("#adm").onclick=()=>{if(!me)return;tab=adminOk?"adminp":"adminlogin";start()};
 async function adminlogin(){
  adminOk=(await fs.doc("admins/"+uid).get()).exists;if(adminOk){tab="adminp";return start()}
- $m(`<div class="card"><h3>Not an admin</h3><p class="mu">To make this account the admin, open Firebase → Firestore, create a collection named <b>admins</b> with this Document ID, add any field, and save. Then reload.</p><div class="cred">${esc(uid)}</div><button class="g" data-copy="${esc(uid)}">Copy ID</button></div>`)}
+ $m(`<div class="card"><h3>Not an admin</h3><p class="mu">This page is only for the site owner.</p></div>`)}
 let ac="hd",ap=0;
 const addAcc=(slot,cred)=>{const id=ac+"_"+slot,bt=fs.batch();bt.set(fs.doc("inventory/"+id),{cat:ac,slot});bt.set(fs.doc("secrets/"+id),{cred});return bt.commit()};
 const delAcc=slot=>{const id=ac+"_"+slot,bt=fs.batch();bt.delete(fs.doc("inventory/"+id));bt.delete(fs.doc("secrets/"+id));return bt.commit()};
