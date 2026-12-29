@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><title>[HI] GIVEAWAY</title>
+<html lang="en"><head><meta charset="utf-8"><link rel="manifest" href="manifest.json"><meta name="theme-color" content="#1a0b2e"><link rel="apple-touch-icon" href="icon-192.png"><title>[HI] GIVEAWAY</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <style>
 :root{--bg:#07060d;--card:rgba(255,255,255,.06);--bd:rgba(255,255,255,.12);--tx:#ecebf5;--mu:#9a98b0;--p:#a855f7;--r:#ef4444;--b:#3b82f6;color-scheme:dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
@@ -66,9 +66,9 @@ function init(){
      await fs.doc("users/"+uid).set({...me,lastClaim:ZERO()});start()}catch(e){toast(e.message)}};return}
    me={plays:[],...s.data()};saved=me.coins;start()}
   catch(e){$("#main").innerHTML='<div class="card">Error: '+esc(e.message)+'<br><span class="mu">Check that the database rules are published.</span></div>'}})}
-function start(){head();$("#nav").innerHTML=[["home","Giveaway"],["shop","Coin Shop"],["games","Games"],["profile","My Profile"],["board","Leaderboard"],["rewards","My Rewards"],["garage","Tuning Shop"],["livery","Livery Shop"]].map(([k,l])=>`<button class="g ${tab===k?"on":""}" data-t="${k}">${l}</button>`).join("");
+function start(){head();$("#nav").innerHTML=[["home","Giveaway"],["shop","Coin Shop"],["games","Games"],["profile","My Profile"],["board","Leaderboard"],["rewards","My Rewards"],["garage","Tuning Shop"],["livery","Livery Shop"],["daily","Daily"],["chat","Chat"],["feedback","Feedback"]].map(([k,l])=>`<button class="g ${tab===k?"on":""}" data-t="${k}">${l}</button>`).join("");
  $("#nav").onclick=e=>{if(e.target.dataset.t){tab=e.target.dataset.t;start()}};render()}
-const R={home,shop,games,profile,board,rewards,adminp,adminlogin,garage,livery};
+const R={home,shop,games,profile,board,rewards,adminp,adminlogin,garage,livery,daily,chat,feedback};
 async function garage(){
  const T=me.tune=me.tune||{eng:0,turbo:0,tires:0,paint:-1,rim:0,glow:-1,own:[]};T.own=T.own||[];
  const PR=[10,20,35],owned=(k,i)=>T.own.includes(k+i)||(k==='r'&&i===0),
@@ -80,7 +80,7 @@ async function garage(){
   else if(b.dataset.c){const k=b.dataset.c[0],i=+b.dataset.c.slice(2),key={p:'paint',r:'rim',g:'glow'}[k];if(i>=0&&!owned(k,i)){await coin(-6,'Cosmetic');T.own.push(k+i)}T[key]=i}else return;
   me.tune=T;await saveAll();toast('Saved');render()}catch(x){toast(x.message)}}}
 async function loadCats(){try{const d=await fs.doc("garage/cats").get();if(d.exists){const l=d.data().list;Object.keys(CATS).forEach(k=>delete CATS[k]);Object.assign(CATS,l)}}catch(e){}}
-function render(){$("#main").onclick=null;$("#main").innerHTML='<div class="card">Loading…</div>';loadCats().then(()=>R[tab]()).catch(e=>{$("#main").innerHTML='<div class="card">Error: '+esc(e.message)+"</div>"})}
+function render(){$("#main").onclick=null;$("#main").innerHTML='<div class="card">Loading…</div>';(stop.forEach(f=>f()),stop=[],loadCats().then(()=>R[tab]()).then(()=>{if(tab==="games")finder()})).catch(e=>{$("#main").innerHTML='<div class="card">Error: '+esc(e.message)+"</div>"})}
 const $m=h=>{$("#main").innerHTML=h};
 
 async function home(){
@@ -413,8 +413,101 @@ const MINI=[
 {n:'💡 Lights Out',d:'Turn all lights off. 6 or fewer moves = 2 coins, 12 or fewer = 1.',max:2,rw:s=>s<=6?2:s<=12?1:0,run:(root,fin)=>{const b=Array(9).fill(0);let mv=0;const tg=i=>{[i,i-3,i+3,i%3?i-1:-1,i%3<2?i+1:-1].forEach(j=>{if(j>=0&&j<9)b[j]^=1})};for(let k=0;k<5;k++)tg(rn(9));if(b.every(x=>!x))tg(4);const dr=()=>{root.innerHTML=`<p class='mu'>Moves: ${mv}</p><div style='display:grid;grid-template-columns:repeat(3,1fr);gap:8px'>${b.map((v,i)=>`<button data-l='${i}' class='${v?'':'g'}' style='min-height:80px;font-size:30px'>${v?'💡':''}</button>`).join('')}</div>`;root.onclick=e=>{const x=e.target.closest('[data-l]');if(!x)return;tg(+x.dataset.l);mv++;if(b.every(v=>!v))return fin(mv,mv+' moves');dr()}};dr()}},
 {n:'👆 Tap Speed',d:'Tap as fast as you can for 10s. 35+ = 1 coin, 50+ = 2.',max:2,rw:s=>s>=50?2:s>=35?1:0,run:(root,fin)=>{let s=0,t0=0;root.innerHTML=`<div class='mu' id='cp'>Tap to start</div><button id='cb' style='width:100%;min-height:200px;font-size:40px'>👆</button>`;$('#cb').onclick=()=>{if(!t0){t0=Date.now();const iv=setInterval(()=>{const l=Math.max(0,10-(Date.now()-t0)/1e3);if(!root.isConnected){clearInterval(iv);return}$('#cp').textContent='⏱ '+l.toFixed(1)+'s · '+s;if(l<=0){clearInterval(iv);fin(s)}},100)}if(Date.now()-t0<10000)s++}}}
 ];
+(()=>{
+const R=(a,b)=>a+Math.floor(Math.random()*(b-a+1)),P=a=>a[R(0,a.length-1)],mix=a=>a.map(x=>[Math.random(),x]).sort((p,q)=>p[0]-q[0]).map(x=>x[1]);
+const num=(q,a)=>{const s=new Set([a]);while(s.size<4)s.add(a+P([-10,-5,-3,-2,-1,1,2,3,5,10]));return[q,a,mix([...s])]};
+const txt=(q,a,all)=>[q,a,mix([a,...mix(all.filter(x=>x!==a)).slice(0,3)])];
+const facts=(label,str)=>{const F=str.split(';').map(x=>x.split('='));return()=>{const[k,v]=P(F);return txt(label+' '+k+'?',v,[...new Set(F.map(f=>f[1]))])}};
+const gens={
+'➕ Addition':()=>{const a=R(10,99),b=R(10,99);return num(a+' + '+b,a+b)},
+'➖ Subtraction':()=>{const a=R(50,150),b=R(5,49);return num(a+' − '+b,a-b)},
+'✖️ Times Tables':()=>{const a=R(2,12),b=R(2,12);return num(a+' × '+b,a*b)},
+'➗ Division':()=>{const a=R(2,12),b=R(2,12);return num(a*b+' ÷ '+a,b)},
+'🟦 Squares':()=>{const a=R(4,25);return num(a+'²',a*a)},
+'🧊 Cubes':()=>{const a=R(2,10);return num(a+'³',a**3)},
+'√ Square Roots':()=>{const a=R(3,25);return num('√'+a*a,a)},
+'％ Percentages':()=>{const p=P([10,20,25,50,75]),n=R(1,20)*20;return num(p+'% of '+n,n*p/100)},
+'🔢 Missing Number':()=>{const a=R(5,50),b=R(5,50);return num(a+' + ? = '+(a+b),b)},
+'📈 Sequences':()=>{const a=R(1,20),d=R(2,9);return num([0,1,2,3].map(i=>a+i*d).join(', ')+', ?',a+4*d)},
+'🔁 Doubles Chain':()=>{const a=R(2,9);return num([a,a*2,a*4].join(', ')+', ?',a*8)},
+'🧮 Order of Operations':()=>{const a=R(2,9),b=R(2,9),c=R(2,9);return num(a+' + '+b+' × '+c,a+b*c)},
+'📊 Average':()=>{const m=R(10,50),d=R(1,9);return num('Average of '+[m-d,m,m+d].join(', '),m)},
+'➗ Remainders':()=>{const a=R(20,99),b=R(3,9);return num('Remainder of '+a+' ÷ '+b,a%b)},
+'⏰ Time Maths':()=>{const h=R(2,9);return num('Minutes in '+h+' hours',h*60)},
+'💵 Shopping Change':()=>{const c=R(11,95);return num('₹100 − ₹'+c+' = ?',100-c)},
+'📐 Area':()=>{const a=R(3,15),b=R(3,15);return num('Area of '+a+' × '+b+' rectangle',a*b)},
+'📏 Perimeter':()=>{const a=R(3,30),b=R(3,30);return num('Perimeter of '+a+' × '+b+' rectangle',2*(a+b))},
+'🔺 Angles':()=>{const a=R(30,80),b=R(30,80);return num('Triangle angles '+a+'°, '+b+'°, third?',180-a-b)},
+'🏆 Biggest Number':()=>{const s=new Set();while(s.size<4)s.add(R(100,999));const a=[...s];return['Which is biggest?',Math.max(...a),a]},
+'🐜 Smallest Number':()=>{const s=new Set();while(s.size<4)s.add(R(100,999));const a=[...s];return['Which is smallest?',Math.min(...a),a]},
+'⚖️ Even Finder':()=>{const a=R(5,49)*2;return['Which is even?',a,mix([a,a+1,a+3,a+5])]},
+'🎯 Odd Finder':()=>{const a=R(5,49)*2+1;return['Which is odd?',a,mix([a,a+1,a+3,a+5])]},
+'✋ Multiples':()=>{const k=R(3,9),a=k*R(3,12);return['Which is a multiple of '+k+'?',a,mix([a,a+1,a-1,a+2])]},
+'💎 Prime Finder':()=>{const a=P([11,13,17,19,23,29,31,37,41,43,47]);return txt('Which is prime?',a,[a,15,21,25,27,33,35,39,49])},
+'🔤 Next Letter':()=>{const i=R(0,24),A='ABCDEFGHIJKLMNOPQRSTUVWXYZ';return txt('Letter after '+A[i],A[i+1],[...A])},
+'🔡 Previous Letter':()=>{const i=R(1,25),A='ABCDEFGHIJKLMNOPQRSTUVWXYZ';return txt('Letter before '+A[i],A[i-1],[...A])},
+'🎨 Colour Trap':()=>{const C={Red:'#f43f5e',Blue:'#3b82f6',Green:'#22c55e',Yellow:'#eab308',Purple:'#a855f7',White:'#fff'},k=Object.keys(C),c=P(k);return txt('Text COLOUR of <b style="color:'+C[c]+'">'+P(k)+'</b>?',c,k)},
+'🔄 Reverse Word':()=>{const W=['RACE','TURBO','WHEEL','BRAKE','ENGINE','DRIFT','SPEED','GARAGE'],w=P(W),f=x=>[...x].reverse().join('');return txt('Reverse of '+w,f(w),W.map(f))},
+'🧩 Unscramble':()=>{const W=['TIGER','MANGO','PLANET','ROCKET','GUITAR','CASTLE','PENCIL','WINDOW'],w=P(W);return txt('Unscramble '+mix([...w]).join(''),w,W)},
+'🅰️ Count Letters':()=>{const w=P(['Banana','Elephant','Chocolate','Butterfly','Keyboard','Mississippi','Umbrella']);return num('Letters in '+w,w.length)}};
+Object.assign(gens,{
+'🌍 Capitals':facts('Capital of','India=New Delhi;Japan=Tokyo;France=Paris;Egypt=Cairo;Italy=Rome;Nepal=Kathmandu;Kenya=Nairobi;Peru=Lima'),
+'🗺️ Indian State Capitals':facts('Capital of','Kerala=Thiruvananthapuram;Tamil Nadu=Chennai;Karnataka=Bengaluru;Rajasthan=Jaipur;Bihar=Patna;West Bengal=Kolkata;Gujarat=Gandhinagar;Odisha=Bhubaneswar'),
+'💱 Currencies':facts('Currency of','India=Rupee;Japan=Yen;USA=Dollar;UK=Pound;China=Yuan;Russia=Ruble;Thailand=Baht;Brazil=Real'),
+'🧭 Continents':facts('Continent of','Brazil=South America;Kenya=Africa;Japan=Asia;Spain=Europe;Canada=North America;Fiji=Oceania;Peru=South America;Ghana=Africa'),
+'⚗️ Element Symbols':facts('Symbol of','Gold=Au;Silver=Ag;Iron=Fe;Sodium=Na;Potassium=K;Copper=Cu;Oxygen=O;Lead=Pb'),
+'📡 SI Units':facts('SI unit of','force=newton;energy=joule;power=watt;pressure=pascal;current=ampere;frequency=hertz;charge=coulomb;resistance=ohm'),
+'🐶 Baby Animals':facts('Baby of a','dog=puppy;cat=kitten;cow=calf;horse=foal;sheep=lamb;frog=tadpole;lion=cub;goat=kid'),
+'🔊 Animal Sounds':facts('Sound of a','dog=bark;cat=meow;lion=roar;cow=moo;duck=quack;horse=neigh;snake=hiss;frog=croak'),
+'↔️ Opposites':facts('Opposite of','hot=cold;big=small;fast=slow;early=late;heavy=light;full=empty;hard=soft;wet=dry'),
+'🤝 Synonyms':facts('Same meaning as','happy=glad;big=large;quick=rapid;begin=start;smart=clever;end=finish;angry=mad;quiet=silent'),
+'👥 Plurals':facts('Plural of','child=children;mouse=mice;foot=feet;man=men;leaf=leaves;tooth=teeth;goose=geese;knife=knives'),
+'⏮️ Past Tense':facts('Past tense of','go=went;eat=ate;run=ran;see=saw;take=took;buy=bought;fly=flew;swim=swam'),
+'🚗 Car Brands':facts('Maker of the','Thar=Mahindra;Nexon=Tata;Swift=Maruti Suzuki;Creta=Hyundai;Seltos=Kia;Fortuner=Toyota;City=Honda;Kushaq=Skoda'),
+'🔷 Shape Sides':facts('Sides of a','triangle=3;square=4;pentagon=5;hexagon=6;heptagon=7;octagon=8;nonagon=9;decagon=10'),
+'🪐 Planets':facts('Which planet is the','closest to the Sun=Mercury;hottest one=Venus;red one=Mars;largest one=Jupiter;ringed giant=Saturn;farthest one=Neptune;one we live on=Earth;one tipped on its side=Uranus'),
+'🫀 Human Body':facts('Which organ','pumps blood=Heart;filters blood into urine=Kidney;takes in oxygen=Lungs;controls the body=Brain;digests with acid=Stomach;makes bile=Liver;covers the body=Skin;senses light=Eye')});
+for(const[n,g]of Object.entries(gens))MINI.push({n,d:'5 questions. Get 4 or more right for 1 coin.',max:1,rw:s=>s>=4?1:0,run:(root,fin)=>{let i=0,s=0;const go=()=>{if(i>=5)return fin(s,s+'/5');const[q,a,o]=g();root.innerHTML='<p class="mu">Question '+(i+1)+'/5 · Score '+s+'</p><div class="big" style="font-size:22px">'+q+'</div><div class="grid">'+o.map((x,j)=>'<button class="g" data-q="'+j+'">'+x+'</button>').join('')+'</div>';root.onclick=e=>{const b=e.target.closest('[data-q]');if(!b)return;if(o[+b.dataset.q]===a)s++;i++;go()}};go()}});
+})();
+const day=()=>new Date().toDateString(),dayNo=()=>Math.floor((Date.now()+198e5)/864e5),featured=()=>MINI[dayNo()%MINI.length];
+const clean=t=>t.trim().slice(0,300),adm=async()=>(await fs.doc("admins/"+uid).get()).exists;
+async function daily(){
+ const news=(await fs.doc("garage/news").get()),b=v.daily||{},admin=await adm();
+ $("#main").innerHTML=`<div class="card"><h3>📢 Announcement</h3><p>${esc(news.exists?news.data().text:"No news yet.")}</p>${admin?'<textarea id="nt" rows="3" maxlength="300"></textarea><button id="np">Post</button>':""}</div><div class="card"><h3>🎁 Daily bonus</h3><p class="mu">Streak: ${b.streak||0} days. Up to 4 coins.</p><button id="dc" ${b.day===day()?"disabled":""}>${b.day===day()?"Claimed today":"Claim"}</button></div><div class="card"><h3>🔥 Daily challenge</h3><p>${featured().n}</p><p class="mu">Win it in Games for 1 extra coin.</p></div>`;
+ $("#dc").onclick=async()=>{$("#dc").disabled=true;const old=v.daily,streak=b.day===new Date(Date.now()-864e5).toDateString()?(b.streak||0)+1:1;v.daily={day:day(),streak};try{await coin(Math.min(4,streak),"Daily bonus");toast("Bonus claimed!")}catch(e){v.daily=old}render()};
+ if(admin)$("#np").onclick=async()=>{try{await fs.doc("garage/news").set({text:clean($("#nt").value)});render()}catch(e){toast(e.message)}};
+}
+async function feedback(){
+ const admin=await adm(),list=admin?(await fs.collection("feedback").get()).docs.sort((a,b)=>b.data().t-a.data().t):[];
+ $("#main").innerHTML=`<div class="card"><h3>💬 Feedback</h3><textarea id="ft" rows="4" maxlength="300" placeholder="Ideas or bugs"></textarea><button id="fb">Send</button></div>`+list.map(d=>{const a=d.data();return `<div class="card"><b>${esc(a.name)}</b><p>${esc(a.text)}</p><button class="g" data-fd="${d.id}">Delete</button></div>`}).join("");
+ $("#fb").onclick=async()=>{const text=clean($("#ft").value);if(!text)return;try{await fs.collection("feedback").add({uid,name:me.username,text,t:Date.now()});$("#ft").value="";toast("Thank you!")}catch(e){toast("Could not send. Check the new rules.")}};
+ document.querySelectorAll("[data-fd]").forEach(b=>b.onclick=async()=>{await fs.doc("feedback/"+b.dataset.fd).delete();render()});
+}
+let peer=null,stop=[];
+async function chat(){
+ stop.forEach(f=>f());stop=[];v.blocked=v.blocked||[];
+ const users=(await fs.collection("users").get()).docs.filter(d=>d.id!==uid);
+ $("#main").innerHTML=`<div class="card"><h3>✉️ Chat</h3><p class="mu">Never share passwords, phone numbers or your address.</p><select id="cu"><option value="">Choose a player</option>${users.map(d=>`<option value="${d.id}" ${d.id===peer?"selected":""}>${esc(d.data().username)}</option>`).join("")}</select><div id="cb"></div></div>`;
+ $("#cu").onchange=e=>{peer=e.target.value||null;render()};
+ if(!peer)return;
+ const blocked=v.blocked.includes(peer),name=users.find(d=>d.id===peer)?.data().username||"Player";
+ $("#cb").innerHTML=`<div class="row"><button class="g" id="bk">${blocked?"Unblock":"Block"}</button><button class="g" id="rp">Report</button></div><div id="ms" style="max-height:300px;overflow:auto"></div>${blocked?'<p class="mu">You blocked this player.</p>':'<input id="mt" maxlength="300" placeholder="Message"><button id="ms2">Send</button>'}`;
+ const got={},show=()=>{const box=$("#ms");if(!box)return;const l=Object.values(got).filter(m=>(m.from===peer||m.to===peer)&&!(blocked&&m.from===peer)).sort((a,b)=>a.t-b.t).slice(-50);box.innerHTML=l.map(m=>`<p style="text-align:${m.from===uid?"right":"left"}">${esc(m.text)}</p>`).join("")||'<p class="mu">No messages.</p>';box.scrollTop=box.scrollHeight};
+ stop=["from","to"].map(k=>fs.collection("dms").where(k,"==",uid).onSnapshot(s=>{s.docs.forEach(d=>got[d.id]=d.data());show()},()=>toast("Chat needs the new rules")));
+ $("#bk").onclick=async()=>{try{const r=fs.doc("blocks/"+uid+"_"+peer);if(blocked){await r.delete();v.blocked=v.blocked.filter(x=>x!==peer)}else{await r.set({t:Date.now()});v.blocked.push(peer)}await saveAll();render()}catch(e){toast(e.message)}};
+ $("#rp").onclick=async()=>{const last=Object.values(got).filter(m=>m.from===peer).sort((a,b)=>a.t-b.t).slice(-3).map(m=>m.text).join(" | ");try{await fs.collection("feedback").add({uid,name:me.username,text:("REPORT "+name+": "+last).slice(0,300),t:Date.now()});toast("Reported")}catch(e){toast(e.message)}};
+ if(!blocked)$("#ms2").onclick=async()=>{const text=clean($("#mt").value);if(!text)return;try{await fs.collection("dms").add({from:uid,to:peer,text,t:Date.now()});$("#mt").value=""}catch(e){toast("Not sent. You may be blocked.")}};
+}
+function finder(){
+ const cards=[...document.querySelectorAll("#main .grid > .card")];if(!cards.length)return;v.fav=v.fav||[];
+ const bar=document.createElement("div");bar.className="card";bar.innerHTML='<input id="gs" placeholder="Search games"><select id="gc"><option value="">All</option><option value="q">Quiz</option><option value="a">Arcade</option><option value="f">Favourites</option></select>';
+ $("#main").prepend(bar);
+ const apply=()=>{const s=$("#gs").value.toLowerCase(),c=$("#gc").value;cards.forEach(x=>{const n=x.querySelector("h3")?.textContent||"",q=x.textContent.includes("5 questions");x.hidden=!(x.textContent.toLowerCase().includes(s)&&(!c||(c==="q"?q:c==="a"?!q:v.fav.includes(n))))})};
+ cards.forEach(x=>{const n=x.querySelector("h3")?.textContent;if(!n)return;const b=document.createElement("button");b.className="g";b.textContent=v.fav.includes(n)?"★":"☆";b.onclick=async e=>{e.stopPropagation();v.fav=v.fav.includes(n)?v.fav.filter(y=>y!==n):[...v.fav,n];b.textContent=v.fav.includes(n)?"★":"☆";apply();await saveAll()};x.append(b)});
+ $("#gs").oninput=apply;$("#gc").onchange=apply;
+}
 function mini(i){if(!lim())return;const G=MINI[i];$('#g').onclick=null;$('#g').innerHTML=`<div class='card'><h4>${G.n}</h4><div id='mb'></div></div>`;const root=$('#mb');let done=false;
- const fin=async(score,label)=>{if(done)return;done=true;const r=Math.max(0,Math.min(G.max,G.rw(score))),lb=label??score;me.games++;try{if(r)await coin(r,G.n+' ('+lb+')');else await saveAll()}catch(e){}const msg=G.n+': '+lb+' · '+(r?'+'+r+' 🪙':'0 coins');if(root.isConnected){root.onclick=null;root.innerHTML=`<div class='big'>${esc(msg)}</div>`}else toast(msg)};
+ const fin=async(score,label)=>{if(done)return;done=true;const r=Math.max(0,Math.min(G.max,G.rw(score))),lb=label??score;me.games++;try{if(r){await coin(r,G.n+' ('+lb+')');if(G===featured()&&v.dc!==day())setTimeout(()=>{v.dc=day();coin(1,'Daily challenge').catch(()=>{v.dc=null})},2500)}else await saveAll()}catch(e){}const msg=G.n+': '+lb+' · '+(r?'+'+r+' 🪙':'0 coins');if(root.isConnected){root.onclick=null;root.innerHTML=`<div class='big'>${esc(msg)}</div>`}else toast(msg)};
  G.run(root,fin)}
 const GCARS=[['Mahindra','Thar','jeep'],['Mahindra','Thar Roxx','jeep'],['Mahindra','Scorpio','suv'],['Mahindra','Scorpio N','suv'],['Mahindra','Bolero','suv'],['Mahindra','XUV700','suv'],['Mahindra','XUV 3XO','suv'],['Tata','Nexon','suv'],['Tata','Harrier','suv'],['Tata','Safari','suv'],['Tata','Punch','hatch'],['Tata','Altroz','hatch'],['Tata','Tiago','hatch'],['Tata','Tigor','sedan'],['Tata','Curvv','suv'],['Maruti Suzuki','Swift','hatch'],['Maruti Suzuki','Baleno','hatch'],['Maruti Suzuki','Brezza','suv'],['Maruti Suzuki','Fronx','suv'],['Maruti Suzuki','Jimny','jeep'],['Maruti Suzuki','Dzire','sedan'],['Maruti Suzuki','Grand Vitara','suv'],['Maruti Suzuki','WagonR','hatch'],['Hyundai','Creta','suv'],['Hyundai','i20','hatch'],['Hyundai','Verna','sedan'],['Hyundai','Venue','suv'],['Hyundai','Alcazar','suv'],['Hyundai','Exter','suv'],['Kia','Seltos','suv'],['Kia','Sonet','suv'],['Kia','Carens','suv'],['Toyota','Fortuner','suv'],['Toyota','Innova Crysta','suv'],['Toyota','Innova Hycross','suv'],['Toyota','Hyryder','suv'],['Toyota','Hilux','truck'],['Honda','City','sedan'],['Honda','Amaze','sedan'],['Honda','Elevate','suv'],['Volkswagen','Virtus','sedan'],['Skoda','Slavia','sedan'],['Renault','Kiger','suv'],['Nissan','Magnite','suv'],['MG','Hector','suv'],['Force','Gurkha','jeep'],['Isuzu','D-Max V-Cross','truck'],['Jeep','Compass','suv'],['BYD','Seal','sedan'],['BMW','M4','sport'],['BMW','M5','sport'],['Mercedes-Benz','AMG GT','sport'],['Audi','RS 5','sport']];
 const GITEMS={f_metal:['Metallic paint',15],f_matte:['Matte paint',15],f_gloss:['Gloss paint',12],f_chrome:['Chrome paint',25],f_carbon:['Carbon finish',25],f_two:['Two-tone paint',20],paint_rgb:['Custom RGB colour',15],stripes:['Racing stripes',10],tint:['Window tint control',8],p_lip:['Front lip',15],p_split:['Front splitter',20],p_diff:['Rear diffuser',20],p_skirt:['Side skirts',20],p_scoop:['Hood scoop',15],p_wing:['GT wing',30],p_duck:['Ducktail spoiler',25],p_rspoil:['Roof spoiler',20],p_grille:['Custom grille',20],p_flare:['Fender flares',30],p_rack:['Roof rack',20],p_bar:['Bull bar',25],p_vent:['Side vents',10],k_banger:['Banger kit',90],k_wide:['Widebody kit',150],k_jdm:['JDM kit',60],k_vip:['VIP kit',60],k_race:['Racing kit',60],k_track:['Track kit',70],k_drift:['Drift kit',70],k_street:['Street kit',50],k_off:['Off-road kit',60],k_lux:['Luxury kit',60],k_indian:['Indian modified kit',80],k_ext:['Extreme widebody kit',250],x_flame:['Flame kit',120],x_valve:['Valvetronic exhaust',100],x_quad:['Quad exhaust tips',25],x_slant:['Slant exhaust tips',20],x_turbo:['Turbo sound',30],x_v8:['V8 sound',40],x_sport:['Sport sound',20],x_diesel:['Diesel sound',20],s_sport:['Sport suspension',30],s_race:['Racing suspension',60],s_coil:['Adjustable coilovers',80],s_air:['Air suspension',120],s_hyd:['Hydraulic suspension',150],s_stance:['Premium stance suspension',180],s_low:['Extreme low suspension',100],s_off:['Off-road suspension',60],h_led:['LED headlights',40],h_proj:['Projector headlights',40],h_rgb:['RGB DRL',40],t_smoke:['Smoked tail-lights',15],t_led:['LED tail-lights',30],t_seq:['Sequential indicators',30],w_deep:['Deep dish rims',25],w_multi:['Multi-spoke rims',25],w_race:['Racing rims',25],w_lux:['Luxury rims',25],w_off:['Off-road wheels',25],w_stance:['Stance rims',30],i_seat:['Custom seat colours',10],i_amb:['Ambient lighting',10],i_wheel:['Sport steering wheel',15],pl_style:['Plate styles',5]};
