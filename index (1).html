@@ -42,8 +42,8 @@ const dt=t=>new Date(t).toLocaleString();
 const PUB=["username","coins","earned","games","rank","plays","tune"];
 async function saveAll(){const o={};PUB.forEach(k=>{if(me[k]!==undefined)o[k]=me[k]});const up=me.coins>saved;if(up)o.lastAward=now_();
  await fs.doc("users/"+uid).update(o);saved=me.coins;await db.doc("data/users/"+uid+"/vault").set(v)}
-async function coin(d,why){if(me.coins+d<0)throw new Error("Not enough coins");const p=me.coins,e=me.earned,tx=v.tx;me.coins+=d;if(d>0)me.earned+=d;v.tx=[{t:Date.now(),d,why,p,n:me.coins},...v.tx].slice(0,60);me.rank=rank(me.earned);try{await saveAll()}catch(x){me.coins=p;me.earned=e;v.tx=tx;me.rank=rank(e);head();toast("Coins could not be saved");throw x}head()}
-function head(){$("#coins").textContent="🪙 "+me.coins+" · "+rank(me.earned)}
+async function coin(d,why){if(d<0&&adminOk)return;if(me.coins+d<0)throw new Error("Not enough coins");const p=me.coins,e=me.earned,tx=v.tx;me.coins+=d;if(d>0)me.earned+=d;v.tx=[{t:Date.now(),d,why,p,n:me.coins},...v.tx].slice(0,60);me.rank=rank(me.earned);try{await saveAll()}catch(x){me.coins=p;me.earned=e;v.tx=tx;me.rank=rank(e);head();toast("Coins could not be saved");throw x}head()}
+function head(){$("#coins").textContent="🪙 "+(adminOk?"∞":me.coins)+" · "+rank(me.earned)}
 function copy(t){navigator.clipboard.writeText(t).then(()=>toast("Copied"),()=>toast("Copy failed"))}
 const split=s=>{const i=s.indexOf(":");return[s.slice(0,i),s.slice(i+1)]};
 function credBox(c){if(!/^[^\s:\/@]+@[^\s:@]+:/.test(c))return `<div class="cred">${esc(c)}</div><button class="g" data-copy="${esc(c)}">Copy</button>`;const[g,p]=split(c);return `<div class="cred">Gmail: ${esc(g)}</div><button class="g" data-copy="${esc(g)}">Copy Gmail</button> <div class="cred">Password: ${esc(p)}</div><button class="g" data-copy="${esc(p)}">Copy Password</button>`}
@@ -66,9 +66,9 @@ function init(){
      await fs.doc("users/"+uid).set({...me,lastClaim:ZERO()});start()}catch(e){toast(e.message)}};return}
    me={plays:[],...s.data()};saved=me.coins;start()}
   catch(e){$("#main").innerHTML='<div class="card">Error: '+esc(e.message)+'<br><span class="mu">Check that the database rules are published.</span></div>'}})}
-function start(){head();$("#nav").innerHTML=[["home","Giveaway"],["shop","Coin Shop"],["games","Games"],["profile","My Profile"],["board","Leaderboard"],["rewards","My Rewards"],["garage","Tuning Shop"],["livery","Livery Shop"],["daily","Daily"],["chat","Chat"],["feedback","Feedback"]].map(([k,l])=>`<button class="g ${tab===k?"on":""}" data-t="${k}">${l}</button>`).join("");
+function start(){head();$("#nav").innerHTML=[["home","Giveaway"],["shop","Coin Shop"],["games","Games"],["profile","My Profile"],["board","Leaderboard"],["rewards","My Rewards"],["garage","Tuning Shop"],["livery","Livery Shop"],["ailivery","AI Livery"],["daily","Daily"],["chat","Chat"],["feedback","Feedback"]].map(([k,l])=>`<button class="g ${tab===k?"on":""}" data-t="${k}">${l}</button>`).join("");
  $("#nav").onclick=e=>{if(e.target.dataset.t){tab=e.target.dataset.t;start()}};render()}
-const R={home,shop,games,profile,board,rewards,adminp,adminlogin,garage,livery,daily,chat,feedback};
+const R={home,shop,games,profile,board,rewards,adminp,adminlogin,garage,livery,ailivery,daily,chat,feedback};
 async function garage(){
  const T=me.tune=me.tune||{eng:0,turbo:0,tires:0,paint:-1,rim:0,glow:-1,own:[]};T.own=T.own||[];
  const PR=[10,20,35],owned=(k,i)=>T.own.includes(k+i)||(k==='r'&&i===0),
@@ -86,7 +86,7 @@ const $m=h=>{$("#main").innerHTML=h};
 async function home(){
  const inv=(await db.collection("inventory").get()).docs.map(d=>d.data()),cl=new Set((await db.collection("claims").get()).docs.map(d=>d.id));
  const left=Date.now()<me.lastClaim+WEEK,next=me.lastClaim+WEEK;
- $m(`<div class="card"><h3>Welcome to [HI] GIVEAWAY</h3><div class="grid"><div class="stat mu">Coins<b>${me.coins}</b></div><div class="stat mu">Rank<b>${rank(me.earned)}</b></div><div class="stat mu">Weekly eligibility<b>${left?"No":"Yes"}</b></div><div class="stat mu">Games played<b>${me.games}</b></div></div>${left?`<p class="mu">Next eligible claim: ${dt(next)}</p>`:""}</div><div class="grid">${Object.entries(CATS).map(([k,n])=>{const t=inv.filter(a=>a.cat===k),c=t.filter(a=>cl.has(a.cat+"_"+a.slot)).length,r=t.length-c;return `<div class="card"><h4>${n}</h4><p class="mu">Available ${t.length} · Claimed ${c} · Remaining ${r}</p>${r?`<button data-k="${k}" ${left?"disabled":""}>Claim</button>`:'<div class="sold">SOLD OUT</div>'}</div>`}).join("")}</div><div id="res"></div>`);
+ $m(`<div class="card"><h3>Welcome to [HI] GIVEAWAY</h3><div class="grid"><div class="stat mu">Coins<b>${adminOk?"∞":me.coins}</b></div><div class="stat mu">Rank<b>${rank(me.earned)}</b></div><div class="stat mu">Weekly eligibility<b>${left?"No":"Yes"}</b></div><div class="stat mu">Games played<b>${me.games}</b></div></div>${left?`<p class="mu">Next eligible claim: ${dt(next)}</p>`:""}</div><div class="grid">${Object.entries(CATS).map(([k,n])=>{const t=inv.filter(a=>a.cat===k),c=t.filter(a=>cl.has(a.cat+"_"+a.slot)).length,r=t.length-c;return `<div class="card"><h4>${n}</h4><p class="mu">Available ${t.length} · Claimed ${c} · Remaining ${r}</p>${r?`<button data-k="${k}" ${left?"disabled":""}>Claim</button>`:'<div class="sold">SOLD OUT</div>'}</div>`}).join("")}</div><div id="res"></div>`);
  $("#main").onclick=async e=>{const k=e.target.dataset.k;if(!k)return;e.target.disabled=true;
   try{const r=await claimAcc(k);$("#res").innerHTML='<div class="card"><h4>Your account</h4>'+credBox(r)+"</div>"}catch(x){toast(x.message);e.target.disabled=false}}}
 async function claimAcc(cat){
@@ -107,8 +107,8 @@ async function shop(){
  $m(`<div class="grid">${list.map(d=>{const a=d.data(),s=sold.has(d.id);return `<div class="card"><h4>${esc(a.name)}</h4><div class="mu">${CATS[a.cat]||""}</div><p>${esc(a.desc||"")}</p><div class="row"><b>🪙 ${a.price}</b>${s?'<span class="sold">SOLD</span>':`<button data-b="${d.id}">BUY</button>`}</div></div>`}).join("")||'<div class="card mu">No accounts listed yet.</div>'}</div><div id="res"></div>`);
  $("#main").onclick=async e=>{const id=e.target.dataset.b;if(!id)return;const bt=e.target;if(bt.dataset.s!=="1"){bt.dataset.s="1";bt.textContent="Tap again to confirm";setTimeout(()=>{bt.dataset.s="";bt.textContent="BUY"},4000);return}
   try{if((await fs.doc("sales/"+id).get()).exists)throw new Error("Already sold");const a=(await db.doc("shop/"+id).get()).data();
-   if(me.coins<a.price)throw new Error("Not enough coins");
-   const bt=fs.batch(),n=me.coins-a.price;bt.set(fs.doc("sales/"+id),{uid,t:now_(),username:me.username});bt.update(fs.doc("users/"+uid),{coins:n,lastSaleId:id});await bt.commit();
+   if(!adminOk&&me.coins<a.price)throw new Error("Not enough coins");
+   const bt=fs.batch(),n=adminOk?me.coins:me.coins-a.price;bt.set(fs.doc("sales/"+id),{uid,t:now_(),username:me.username});bt.update(fs.doc("users/"+uid),{coins:n,lastSaleId:id});await bt.commit();
    v.tx=[{t:Date.now(),d:-a.price,why:"Bought "+a.name,p:me.coins,n},...v.tx].slice(0,60);me.coins=saved=n;head();
    const cred=(await fs.doc("shopSecrets/"+id).get()).data().cred;
    v.buys=[{name:a.name,price:a.price,cred,t:Date.now()},...v.buys];await saveAll();$("#res").innerHTML='<div class="card"><h4>Purchased</h4>'+credBox(cred)+"</div>";toast("Purchased!")}catch(x){toast(x.message)}}}
@@ -774,10 +774,12 @@ function rps(){$("#g").innerHTML='<div class="card"><div class="row"><button dat
  $("#g").onclick=async e=>{const p=e.target.dataset.p;if(p===undefined||!lim())return;const P=+p,A=crypto.getRandomValues(new Uint32Array(1))[0]%3,N=["🪨","📄","✂️"],w=P===A?0:(P-A+3)%3===1?1:-1;me.games++;
   try{if(w===1)await coin(4,"Rock Paper Scissors");else await saveAll()}catch(x){}$("#o").innerHTML=`You ${N[P]} vs AI ${N[A]}<br>${w===1?"🏆 You win +4 🪙":w?"You lose":"Draw"}`}}
 
-async function profile(){const cl=me.claimCount||0;$m(`<div class="card"><h3>${esc(me.username)}</h3><p class="mu">User ID: ${esc(uid)}<br>Created: ${dt(me.created)}</p><div class="grid"><div class="stat mu">Coins<b>${me.coins}</b></div><div class="stat mu">Rank<b>${rank(me.earned)}</b></div><div class="stat mu">Games<b>${me.games}</b></div><div class="stat mu">Claims<b>${cl}</b></div></div><input id="nu" value="${esc(me.username)}" maxlength="24"><button id="sv">Save username</button> <button class="g" id="so">Sign out</button></div>`);$("#so").onclick=()=>firebase.auth().signOut().then(()=>location.reload());
+async function profile(){const cl=me.claimCount||0;$m(`<div class="card"><h3>${esc(me.username)}</h3><p class="mu">User ID: ${esc(uid)}<br>Created: ${dt(me.created)}</p><div class="grid"><div class="stat mu">Coins<b>${adminOk?"∞":me.coins}</b></div><div class="stat mu">Rank<b>${rank(me.earned)}</b></div><div class="stat mu">Games<b>${me.games}</b></div><div class="stat mu">Claims<b>${cl}</b></div></div><input id="nu" value="${esc(me.username)}" maxlength="24"><button id="sv">Save username</button> <button class="g" id="so">Sign out</button></div>`);$("#so").onclick=()=>firebase.auth().signOut().then(()=>location.reload());
  $("#sv").onclick=async()=>{const n=$("#nu").value.trim();if(n.length<3)return toast("Too short");const all=(await db.collection("users").get()).docs;if(all.some(d=>d.id!==uid&&(d.data().username||"").toLowerCase()===n.toLowerCase()))return toast("Username taken");me.username=n;await saveAll();toast("Saved");render()}}
-async function board(){const u=(await db.collection("users").get()).docs.map(d=>d.data()).sort((a,b)=>b.earned-a.earned).slice(0,50);
- $m(`<div class="card"><table><tr><th>#</th><th>User</th><th>Rank</th><th>Earned</th><th>Games</th></tr>${u.map((x,i)=>`<tr><td>${i+1}</td><td>${esc(x.username)}</td><td>${rank(x.earned)}</td><td>${x.earned}</td><td>${x.games}</td></tr>`).join("")}</table></div>`)}
+async function board(){const d=await fs.doc("garage/vip").get(),vip=(d.exists&&d.data().ids)||{};
+ if((await fs.doc("admins/"+uid).get()).exists&&!vip[uid]){vip[uid]=true;await fs.doc("garage/vip").set({ids:vip})}
+ const u=(await db.collection("users").get()).docs.map(x=>({...x.data(),vip:!!vip[x.id]})).sort((a,b)=>b.vip-a.vip||b.earned-a.earned).slice(0,50);
+ $m(`<div class="card"><table><tr><th>#</th><th>User</th><th>Rank</th><th>Earned</th><th>Games</th></tr>${u.map((x,i)=>`<tr><td>${x.vip?"👑":i+1-u.filter(y=>y.vip).length}</td><td>${esc(x.username)}</td><td>${x.vip?'<b style="color:#fbbf24">👑 ADMIN</b>':rank(x.earned)}</td><td>${x.earned}</td><td>${x.games}</td></tr>`).join("")}</table></div>`)}
 async function rewards(){const left=Math.max(0,me.lastClaim+WEEK-Date.now());
  $m(`<div class="card"><h4>Claim cooldown</h4>${left?"Next claim "+dt(me.lastClaim+WEEK):"You can claim now"}</div><div class="card"><h4>Giveaway claims</h4>${v.claims.map(c=>`<p>${CATS[c.cat]||"Giveaway"} #${c.slot} · ${dt(c.t)}</p>${credBox(c.cred)}`).join("")||'<span class="mu">None</span>'}</div><div class="card"><h4>Purchases</h4>${v.buys.map(c=>`<p>${esc(c.name)} · 🪙 ${c.price} · ${dt(c.t)}</p>${credBox(c.cred)}`).join("")||'<span class="mu">None</span>'}</div><div class="card"><h4>Coin history</h4><table><tr><th>When</th><th>Change</th><th>Reason</th><th>Before→After</th></tr>${v.tx.map(t=>`<tr><td>${dt(t.t)}</td><td>${t.d>0?"+":""}${t.d}</td><td>${esc(t.why)}</td><td>${t.p}→${t.n}</td></tr>`).join("")}</table></div>`)}
 
@@ -799,8 +801,89 @@ async function livery(){
  const find=id=>list.find(x=>x.id===id).data();
  document.querySelectorAll("[data-dl]").forEach(b=>b.onclick=async()=>{const id=b.dataset.dl,a=find(id);b.disabled=true;try{let data="";for(let i=0;i<a.parts;i++)data+=(await part(id,i).get()).data().d;const blob=await(await fetch("data:image/png;base64,"+data)).blob(),l=document.createElement("a");l.href=URL.createObjectURL(blob);l.download=(a.name.replace(/[^\w\- ]/g,"").trim()||"livery")+".png";document.body.appendChild(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(l.href),60000);toast("Downloading")}catch(e){toast("Download failed: "+e.message)}b.disabled=false});
  document.querySelectorAll("[data-ld]").forEach(b=>b.onclick=async()=>{const id=b.dataset.ld;if(!confirm("Delete this livery?"))return;try{for(let i=0;i<(find(id).parts||0);i++)await part(id,i).delete();await fs.doc("garage/"+id).delete();render()}catch(e){toast(e.message)}});
- document.querySelectorAll("[data-lb]").forEach(b=>b.onclick=async()=>{const id=b.dataset.lb,a=find(id);if(!confirm("Buy "+a.name+" for "+a.price+" coins?"))return;b.disabled=true;try{if(me.coins<a.price)throw new Error("Not enough coins");const n=me.coins-a.price;await fs.doc("users/"+uid).update({coins:n});v.tx=[{t:Date.now(),d:-a.price,why:"Bought "+a.name,p:me.coins,n},...v.tx].slice(0,60);v.buys=[{name:a.name,price:a.price,cred:"PNG file: download it from the Livery Shop",lid:id,t:Date.now()},...v.buys];me.coins=saved=n;head();await saveAll();toast("Purchased!");render()}catch(e){toast(e.message);b.disabled=false}});
+ document.querySelectorAll("[data-lb]").forEach(b=>b.onclick=async()=>{const id=b.dataset.lb,a=find(id);if(!confirm("Buy "+a.name+" for "+a.price+" coins?"))return;b.disabled=true;try{if(!adminOk&&me.coins<a.price)throw new Error("Not enough coins");const n=adminOk?me.coins:me.coins-a.price;await fs.doc("users/"+uid).update({coins:n});v.tx=[{t:Date.now(),d:-a.price,why:"Bought "+a.name,p:me.coins,n},...v.tx].slice(0,60);v.buys=[{name:a.name,price:a.price,cred:"PNG file: download it from the Livery Shop",lid:id,t:Date.now()},...v.buys];me.coins=saved=n;head();await saveAll();toast("Purchased!");render()}catch(e){toast(e.message);b.disabled=false}});
 }
+
+/* ===== AI LIVERY (BSK) ===== */
+const AI_ENDPOINT="https://YOUR-WORKER.workers.dev/generate",AI_COST=5; /* set AI_COST>0 to charge coins per generation */
+async function ailivery(){
+ const admin=(await fs.doc("admins/"+uid).get()).exists,id0=firebase.firestore.FieldPath.documentId();
+ const list=(await fs.collection("garage").orderBy(id0).startAt("tpl_").endAt("tpl_\uf8ff").get()).docs;
+ const part=(id,i)=>fs.doc("garage/tpng_"+id.slice(4)+"_"+i);
+ const find=id=>list.find(x=>x.id===id).data();
+ let pick=list[0]?list[0].id:null,out=null;
+ const draw=()=>{
+  $("#main").innerHTML=(admin?'<div class="card"><h4>Add BSK template</h4><input id="tn" placeholder="Template name (e.g. Volvo B11R)"><p class="mu">Full white UV template PNG (up to 5 MB)</p><input type="file" id="tf" accept="image/png"><button id="ta">Add template</button></div>':'')
+  +'<div class="card"><h4>1. Choose template</h4><div class="grid">'+(list.map(d=>{const a=d.data();return `<div class="card" style="margin:0;${pick===d.id?"border-color:var(--p)":""}"><img src="${esc(a.img)}" alt="" style="width:100%;background:#fff;border-radius:8px"><div class="row"><b>${esc(a.name)}</b><button class="${pick===d.id?"":"g"}" data-pk="${d.id}" style="min-height:34px;padding:4px 10px">${pick===d.id?"Selected":"Select"}</button></div>${admin?`<button class="g" data-td="${d.id}" style="min-height:30px;padding:2px 8px;font-size:12px">Delete</button>`:""}</div>`}).join("")||'<div class="mu">No templates yet.</div>')+'</div></div>'
+  +'<div class="card"><h4>2. Describe your design</h4><textarea id="at" rows="4" maxlength="1500" placeholder="Example: Black and gold luxury livery, sweeping wave stripes on the sides, bold &quot;SKY TRAVELS&quot; name on both sides, gold front accents"></textarea><p class="mu">Optional: upload a reference design / logo (PNG or JPG)</p><input type="file" id="af" accept="image/*"><div class="row"><span class="mu">'+(AI_COST?'Cost: 🪙 '+AI_COST:'Free')+'</span><button id="ag">Generate livery</button></div><p class="mu" id="as"></p></div>'
+  +'<div class="card" id="ao" style="display:none"><h4>Result</h4><img id="ai" style="width:100%;background:#fff;border-radius:8px"><div class="row"><button id="ad">Download PNG</button><span class="mu" id="am"></span></div></div>';
+  bind();
+ };
+ const readB64=f=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=no;r.readAsDataURL(f)});
+ const loadTpl=async id=>{const a=find(id);let d="";for(let i=0;i<a.parts;i++)d+=(await part(id,i).get()).data().d;return d};
+ const small=async f=>{const bm=await createImageBitmap(f),k=Math.min(1,1280/Math.max(bm.width,bm.height)),c=document.createElement("canvas");c.width=Math.round(bm.width*k);c.height=Math.round(bm.height*k);const x=c.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,c.width,c.height);x.drawImage(bm,0,0,c.width,c.height);return c.toDataURL("image/jpeg",.9).split(",")[1]};
+ const loadImg=src=>new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=()=>no(new Error("Bad image from AI"));i.src=src});
+ function bind(){
+  document.querySelectorAll("[data-pk]").forEach(b=>b.onclick=()=>{const t=$("#at")?$("#at").value:"";pick=b.dataset.pk;draw();$("#at").value=t});
+  if(admin){
+   document.querySelectorAll("[data-td]").forEach(b=>b.onclick=async()=>{const id=b.dataset.td;if(!confirm("Delete this template?"))return;try{for(let i=0;i<(find(id).parts||0);i++)await part(id,i).delete();await fs.doc("garage/"+id).delete();render()}catch(e){toast(e.message)}});
+   $("#ta").onclick=async()=>{const name=$("#tn").value.trim(),file=$("#tf").files[0];if(!name||!file)return toast("Enter name and pick a PNG");if(file.type!=="image/png"||file.size>5e6)return toast("Use a PNG under 5 MB");$("#ta").disabled=true;try{
+    const url=await readB64(file),data=url.split(",")[1],id="tpl_"+Date.now(),parts=Math.ceil(data.length/9e5);
+    const bm=await createImageBitmap(file),k=Math.min(1,500/Math.max(bm.width,bm.height)),c=document.createElement("canvas");c.width=Math.round(bm.width*k);c.height=Math.round(bm.height*k);const x=c.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,c.width,c.height);x.drawImage(bm,0,0,c.width,c.height);
+    for(let i=0;i<parts;i++){$("#ta").textContent="Uploading "+(i+1)+"/"+parts+"…";await part(id,i).set({d:data.slice(i*9e5,(i+1)*9e5)})}
+    await fs.doc("garage/"+id).set({name,parts,w:bm.width,h:bm.height,img:c.toDataURL("image/jpeg",.7)});toast("Template added");render()}catch(e){toast(e.message);$("#ta").disabled=false;$("#ta").textContent="Add template"}};
+  }
+  $("#ag").onclick=async()=>{
+   const text=$("#at").value.trim(),rf=$("#af").files[0];
+   if(!pick)return toast("Choose a template first");
+   if(!text&&!rf)return toast("Describe your design or upload a reference");
+   if(AI_COST&&!adminOk&&me.coins<AI_COST)return toast("Not enough coins");
+   const g=$("#ag"),st=$("#as");g.disabled=true;
+   try{
+    st.textContent="Loading template…";const tplB64=await loadTpl(pick);
+    const tplImg=await loadImg("data:image/png;base64,"+tplB64),W=tplImg.naturalWidth,H=tplImg.naturalHeight;
+    const refB64=rf?await small(rf):null;
+    st.textContent="AI is designing your livery… this can take up to a minute.";
+    const tok=await firebase.auth().currentUser.getIdToken();
+    const r=await fetch(AI_ENDPOINT,{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+tok},body:JSON.stringify({template:tplB64,reference:refB64,request:text})});
+    const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||"Generation failed ("+r.status+")");
+    const res=await loadImg("data:"+(j.mime||"image/png")+";base64,"+j.image);
+    /* enforce EXACT template size, and keep template transparency (UV mask) */
+    const c=document.createElement("canvas");c.width=W;c.height=H;const x=c.getContext("2d");x.imageSmoothingQuality="high";x.drawImage(res,0,0,W,H);
+    x.globalCompositeOperation="destination-in";x.drawImage(tplImg,0,0);
+    out=await new Promise(ok=>c.toBlob(ok,"image/png"));
+    if(AI_COST)await coin(-AI_COST,"AI livery");
+    const u=URL.createObjectURL(out);$("#ai").src=u;$("#ao").style.display="block";
+    $("#am").textContent=W+" × "+H+" px"+(Math.abs(res.naturalWidth/res.naturalHeight-W/H)>.02?" · AI changed the aspect ratio; image was fitted to template size, check alignment":"");
+    $("#ad").onclick=()=>{const l=document.createElement("a");l.href=u;l.download=(find(pick).name.replace(/[^\w\- ]/g,"").trim()||"livery")+"_ai.png";document.body.appendChild(l);l.click();l.remove()};
+    st.textContent="";$("#ao").scrollIntoView({behavior:"smooth"});
+   }catch(e){st.textContent="";toast(e.message)}
+   g.disabled=false;
+  };
+ }
+ draw();
+}
+/* ===== END AI LIVERY ===== */
+
+/* ===== ADMIN GIFT COINS ===== */
+async function giftUI(){
+ const users=(await fs.collection("users").get()).docs.map(d=>({id:d.id,...d.data()})).filter(u=>u.id!==uid).sort((a,b)=>(a.username||"").localeCompare(b.username||""));
+ $("#main").insertAdjacentHTML("afterbegin",'<div class="card"><h4>🎁 Gift coins</h4><p class="mu">You have unlimited coins. Search a player, enter an amount and send.</p><input id="gs" placeholder="Search username / ID"><select id="gu" size="6" style="height:auto"></select><input id="ga" type="number" min="1" step="1" placeholder="Amount of coins"><button id="gb">Send gift</button></div>');
+ const fill=()=>{const f=$("#gs").value.toLowerCase().trim();$("#gu").innerHTML=users.filter(u=>((u.username||"")+" "+u.id).toLowerCase().includes(f)).slice(0,200).map(u=>`<option value="${esc(u.id)}">${esc(u.username||"(no name)")} · ${esc(u.id.slice(0,6))} · 🪙 ${+u.coins||0}</option>`).join("")};
+ fill();$("#gs").oninput=fill;
+ $("#gb").onclick=async()=>{
+  const id=$("#gu").value,n=Math.floor(+$("#ga").value),u=users.find(x=>x.id===id);
+  if(!adminOk)return toast("Admins only");
+  if(!u)return toast("Choose a player");
+  if(!(n>=1&&n<=1e9))return toast("Enter an amount from 1 to 1,000,000,000");
+  if(!confirm("Send 🪙 "+n+" to "+(u.username||u.id)+"?"))return;
+  $("#gb").disabled=true;
+  try{await fs.doc("users/"+id).update({coins:firebase.firestore.FieldValue.increment(n)});u.coins=(+u.coins||0)+n;fill();$("#ga").value="";toast("Sent 🪙 "+n+" to "+(u.username||"player"))}
+  catch(e){toast("Gift failed: "+e.message)}
+  $("#gb").disabled=false;
+ };
+}
+/* ===== END ADMIN GIFT COINS ===== */
 let ac="hd",ap=0;
 const addAcc=(slot,cred)=>{const id=ac+"_"+slot,bt=fs.batch();bt.set(fs.doc("inventory/"+id),{cat:ac,slot});bt.set(fs.doc("secrets/"+id),{cred});return bt.commit()};
 const delAcc=slot=>{const id=ac+"_"+slot,bt=fs.batch();bt.delete(fs.doc("inventory/"+id));bt.delete(fs.doc("secrets/"+id));return bt.commit()};
@@ -818,6 +901,7 @@ async function adminp(){
  <div class="card"><h4>Bulk add to shop</h4><p class="mu">Each line becomes a separate listing at the same price.</p><input id="bn" placeholder="Listing name"><select id="bc">${Object.entries(CATS).map(([k,n])=>`<option value="${k}">${n}</option>`).join("")}</select><input id="bp" type="number" min="0" value="30" placeholder="Price in coins"><input id="bd" placeholder="Description"><textarea id="bl" rows="8" placeholder="email1@gmail.com:password1&#10;email2@gmail.com:password2"></textarea><button id="ba">Add all to shop</button></div>
  <div class="card"><h4>Claimed users</h4><input id="fs" placeholder="Search username / ID"><table id="ct"></table></div>`);
  const drawC=()=>{const f=$("#fs").value.toLowerCase();$("#ct").innerHTML="<tr><th>User</th><th>ID</th><th>Slot</th><th>Date</th></tr>"+cl.filter(d=>(d.data().username+d.data().uid).toLowerCase().includes(f)).map(d=>`<tr><td>${esc(d.data().username)}</td><td>${esc(d.data().uid.slice(0,8))}</td><td>${esc(d.id)}</td><td>${dt(d.data().t)}</td></tr>`).join("")};drawC();$("#fs").oninput=drawC;
+ giftUI();
  $("#lo").onclick=()=>{tab="home";start()};
  $("#pv").onclick=()=>{ap=Math.max(0,ap-1);render()};$("#nx").onclick=()=>{ap=Math.min(9,ap+1);render()};
  $("#main").onclick=async e=>{const d=e.target.dataset;if(d.ac){ac=d.ac;ap=0;render()}if(d.x){await delAcc(d.x);render()}};
