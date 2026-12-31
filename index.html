@@ -66,9 +66,9 @@ function init(){
      await fs.doc("users/"+uid).set({...me,lastClaim:ZERO()});start()}catch(e){toast(e.message)}};return}
    me={plays:[],...s.data()};saved=me.coins;start()}
   catch(e){$("#main").innerHTML='<div class="card">Error: '+esc(e.message)+'<br><span class="mu">Check that the database rules are published.</span></div>'}})}
-function start(){head();$("#nav").innerHTML=[["home","Giveaway"],["shop","Coin Shop"],["games","Games"],["profile","My Profile"],["board","Leaderboard"],["rewards","My Rewards"],["garage","Tuning Shop"],["livery","Livery Shop"],["daily","Daily"],["chat","Chat"],["feedback","Feedback"]].map(([k,l])=>`<button class="g ${tab===k?"on":""}" data-t="${k}">${l}</button>`).join("");
+function start(){head();$("#nav").innerHTML=[["home","Giveaway"],["shop","Coin Shop"],["games","Games"],["profile","My Profile"],["board","Leaderboard"],["rewards","My Rewards"],["garage","Tuning Shop"],["livery","Livery Shop"],["daily","Daily"],["chat","Chat"],["feedback","Feedback"],["design","Design Studio"]].map(([k,l])=>`<button class="g ${tab===k?"on":""}" data-t="${k}">${l}</button>`).join("");
  $("#nav").onclick=e=>{if(e.target.dataset.t){tab=e.target.dataset.t;start()}};render()}
-const R={home,shop,games,profile,board,rewards,adminp,adminlogin,garage,livery,daily,chat,feedback};
+const R={home,shop,games,profile,board,rewards,adminp,adminlogin,garage,livery,daily,chat,feedback,design};
 async function garage(){
  const T=me.tune=me.tune||{eng:0,turbo:0,tires:0,paint:-1,rim:0,glow:-1,own:[]};T.own=T.own||[];
  const PR=[10,20,35],owned=(k,i)=>T.own.includes(k+i)||(k==='r'&&i===0),
@@ -506,6 +506,62 @@ function finder(){
  cards.forEach(x=>{const n=x.querySelector("h3")?.textContent;if(!n)return;const b=document.createElement("button");b.className="g";b.textContent=v.fav.includes(n)?"★":"☆";b.onclick=async e=>{e.stopPropagation();v.fav=v.fav.includes(n)?v.fav.filter(y=>y!==n):[...v.fav,n];b.textContent=v.fav.includes(n)?"★":"☆";apply();await saveAll()};x.append(b)});
  $("#gs").oninput=apply;$("#gc").onchange=apply;
 }
+let aiModel=null;
+async function askAI(key,master,idea,tpl,ref){
+ if(!aiModel){const B="https://www.gstatic.com/firebasejs/13.5.0/firebase-";
+  const[A,C,I]=await Promise.all([import(B+"app.js"),import(B+"app-check.js"),import(B+"ai.js")]);
+  const app=A.initializeApp(firebase.app().options,"ai");
+  C.initializeAppCheck(app,{provider:new C.ReCaptchaEnterpriseProvider(key),isTokenAutoRefreshEnabled:true});
+  aiModel=I.getGenerativeModel(I.getAI(app,{backend:new I.GoogleAIBackend()}),{model:"gemini-3.8-flash",generationConfig:{responseMimeType:"application/json"}})}
+ const pic=img=>{const k=Math.min(1,768/Math.max(img.width,img.height)),c=document.createElement("canvas");c.width=img.width*k;c.height=img.height*k;const x=c.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,c.width,c.height);x.drawImage(img,0,0,c.width,c.height);return{inlineData:{mimeType:"image/jpeg",data:c.toDataURL("image/jpeg",.8).split(",")[1]}}};
+ const rules='You design vehicle liveries. Image 1 is the template; an optional image 2 is a style reference. Reply with JSON only: {"base":"#hex","shapes":[...]}. Coordinates are percentages 0-100 of the template width (x) and height (y). Shape types: {"t":"poly","p":[[x,y],...],"c":"#hex"}, {"t":"circle","x":,"y":,"r":,"c":"#hex"}, {"t":"line","p":[[x,y],...],"w":,"c":"#hex"}, {"t":"text","x":,"y":,"s":,"v":"text","c":"#hex"}. r, w and s are percentages of width. Use 20 to 60 shapes placed on the body panels. Nothing offensive or adult, and no brand logos.';
+ const parts=[rules+"\nOwner style rules (always follow): "+master+"\nPlayer idea: "+idea,pic(tpl)];if(ref)parts.push(pic(ref));
+ return JSON.parse((await aiModel.generateContent(parts)).response.text());
+}
+function paintAI(g,W,H,list){
+ const X=x=>x*W/100,Y=y=>y*H/100;
+ for(const s of list.slice(0,150)){g.fillStyle=g.strokeStyle=s.c;g.beginPath();
+  if((s.t==="poly"||s.t==="line")&&Array.isArray(s.p)){s.p.forEach(([x,y],i)=>i?g.lineTo(X(x),Y(y)):g.moveTo(X(x),Y(y)));if(s.t==="poly")g.fill();else{g.lineWidth=X(s.w||1);g.lineCap="round";g.stroke()}}
+  if(s.t==="circle"){g.arc(X(s.x),Y(s.y),Math.abs(X(s.r)),0,7);g.fill()}
+  if(s.t==="text"){g.textAlign="center";g.textBaseline="middle";g.font="bold "+X(s.s||5)+"px sans-serif";g.fillText(String(s.v).slice(0,40),X(s.x),Y(s.y))}}
+}
+let tplId=null;
+async function design(){
+ const admin=(await fs.doc("admins/"+uid).get()).exists,id0=firebase.firestore.FieldPath.documentId(),tpls=(await fs.collection("garage").orderBy(id0).startAt("tpl_").endAt("tpl_\uf8ff").get()).docs;
+ const sel=tpls.find(d=>d.id===tplId)||tpls[0],part=(id,i)=>fs.doc("garage/tplpart_"+id.slice(4)+"_"+i);tplId=sel?sel.id:null;
+ let src="";if(sel)for(let i=0;i<sel.data().parts;i++)src+=(await part(sel.id,i).get()).data().d;
+ const cd=await fs.doc("garage/ai").get(),cfg=cd.exists?cd.data():{};
+ const load=u=>new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=u});
+ const rng=(id,label,a,b,val)=>`<p class="mu">${label}</p><input type="range" id="${id}" min="${a}" max="${b}" value="${val}" style="width:100%">`;
+ $("#main").innerHTML=(admin?'<div class="card"><h4>AI settings</h4><input id="ak" placeholder="reCAPTCHA Enterprise site key" value="${esc(cfg.key||"")}"><textarea id="am" rows="4" placeholder="Master prompt: your style rules">${esc(cfg.master||"")}</textarea><button id="as">Save AI settings</button><h4>Add a template (PNG)</h4><input id="tn" maxlength="30" placeholder="Template name"><p class="mu">White or light areas take colour best.</p><input type="file" id="tf" accept="image/png">'+(sel?'<button class="g" id="td">Delete selected template</button>':'')+'</div>':'')+(src?`<div class="card"><h3>🎨 Design your livery</h3><p class="mu">Template</p><select id="tp">${tpls.map(d=>`<option value="${d.id}" ${d.id===tplId?"selected":""}>${esc(d.data().name)}</option>`).join("")}</select><canvas id="cv" style="width:100%"></canvas><p class="mu">Describe your design</p><textarea id="ai" rows="3" maxlength="300" placeholder="Black and gold dragon racing style"></textarea><p class="mu">Reference picture (optional)</p><input type="file" id="rf" accept="image/*"><button id="go">✨ Design with AI</button><p class="mu">Body colour</p><input type="color" id="bc" value="#e11d48"><p class="mu">Pattern</p><select id="pt"><option value="">None</option><option value="h">Stripes</option><option value="d">Diagonal</option><option value="r">Racing bands</option><option value="o">Dots</option><option value="f">Fade</option></select> <input type="color" id="pc" value="#ffffff">${rng("ps","Pattern size",1,10,4)}<p class="mu">Text</p><input id="tx" maxlength="24" placeholder="Your text"> <input type="color" id="tc" value="#111111">${rng("ts","Text size",2,30,10)}${rng("x","Text left / right",0,100,50)}${rng("y","Text up / down",0,100,50)}<p class="mu">Logo or reference picture</p><input type="file" id="lg" accept="image/*">${rng("ls","Picture size",5,100,25)}${rng("lx","Picture left / right",0,100,50)}${rng("ly","Picture up / down",0,100,30)}<button id="mk">Create for 🪙 8</button></div>`:'<div class="card mu">No template yet.</div>');
+ if(admin)$("#tf").onchange=async e=>{const f=e.target.files[0];if(!f)return;e.target.disabled=true;try{const i=await load(URL.createObjectURL(f)),k=Math.min(1,1600/Math.max(i.width,i.height)),c=document.createElement("canvas");c.width=Math.round(i.width*k);c.height=Math.round(i.height*k);c.getContext("2d").drawImage(i,0,0,c.width,c.height);const u=c.toDataURL("image/png"),parts=Math.ceil(u.length/9e5);const id="tpl_"+Date.now();for(let n=0;n<parts;n++)await part(id,n).set({d:u.slice(n*9e5,(n+1)*9e5)});await fs.doc("garage/"+id).set({name:$("#tn").value.trim()||"Template "+(tpls.length+1),parts});tplId=id;toast("Template saved");render()}catch(x){toast(x.message)}};
+ if(admin)$("#as").onclick=async()=>{try{await fs.doc("garage/ai").set({key:$("#ak").value.trim(),master:$("#am").value.trim()});toast("Saved");render()}catch(x){toast(x.message)}};
+ if(admin&&sel)$("#td").onclick=async()=>{if(!confirm("Delete "+sel.data().name+"?"))return;try{for(let i=0;i<sel.data().parts;i++)await part(sel.id,i).delete();await fs.doc("garage/"+sel.id).delete();tplId=null;render()}catch(x){toast(x.message)}};
+ if(!src)return;
+ $("#tp").onchange=e=>{tplId=e.target.value;render()};
+ const t=await load(src),cv=$("#cv"),g=cv.getContext("2d"),W=cv.width=t.width,H=cv.height=t.height,val=id=>$("#"+id).value;let logo=null,ref=null,art=[];
+ const draw=mark=>{g.globalCompositeOperation="source-over";g.clearRect(0,0,W,H);g.fillStyle=val("bc");g.fillRect(0,0,W,H);
+  const p=val("pt"),s=val("ps")*W/100;g.fillStyle=val("pc");
+  if(p==="h")for(let y=0;y<H;y+=s*2)g.fillRect(0,y,W,s);
+  if(p==="d"){g.save();g.translate(W/2,H/2);g.rotate(Math.PI/4);for(let x=-W-H;x<W+H;x+=s*2)g.fillRect(x,-W-H,s,(W+H)*2);g.restore()}
+  if(p==="r"){g.fillRect(0,H/2-s*1.5,W,s);g.fillRect(0,H/2+s*.5,W,s)}
+  if(p==="o")for(let y=s;y<H;y+=s*2)for(let x=s;x<W;x+=s*2){g.beginPath();g.arc(x,y,s/2,0,7);g.fill()}
+  if(p==="f"){const a=g.createLinearGradient(0,0,W,0);a.addColorStop(0,"transparent");a.addColorStop(1,val("pc"));g.fillStyle=a;g.fillRect(0,0,W,H)}
+  paintAI(g,W,H,art);
+  g.globalCompositeOperation="multiply";g.drawImage(t,0,0);g.globalCompositeOperation="destination-in";g.drawImage(t,0,0);g.globalCompositeOperation="source-atop";
+  if(logo){const w=val("ls")*W/100,h=w*logo.height/logo.width;g.drawImage(logo,val("lx")*W/100-w/2,val("ly")*H/100-h/2,w,h)}
+  g.fillStyle=val("tc");g.textAlign="center";g.textBaseline="middle";g.font="bold "+val("ts")*W/100+"px sans-serif";g.fillText(val("tx"),val("x")*W/100,val("y")*H/100);
+  if(mark){g.fillStyle="rgba(128,128,128,.6)";g.font="bold "+W/10+"px sans-serif";g.fillText("[HI] PREVIEW",W/2,H*.75)}
+  g.globalCompositeOperation="source-over"};
+ ["bc","pt","pc","ps","tx","tc","ts","x","y","ls","lx","ly"].forEach(id=>$("#"+id).oninput=()=>draw(true));
+ $("#rf").onchange=async e=>{const f=e.target.files[0];ref=f?await load(URL.createObjectURL(f)):null};
+ $("#go").onclick=async()=>{const idea=$("#ai").value.trim();if(!idea)return toast("Describe your design");if(!cfg.key)return toast("AI is not set up yet");
+  const today=new Date().toDateString(),used=v.ai?.day===today?v.ai.n:0;if(used>=5)return toast("5 AI designs a day. Try tomorrow.");const b=$("#go");b.disabled=true;b.textContent="Designing…";
+  try{const r=await askAI(cfg.key,cfg.master||"",idea,t,ref);art=Array.isArray(r.shapes)?r.shapes:[];if(r.base)$("#bc").value=r.base;$("#pt").value="";draw(true);v.ai={day:today,n:used+1};await saveAll()}catch(x){console.error(x);toast("AI failed: "+x.message.slice(0,120))}b.disabled=false;b.textContent="✨ Design with AI"};
+ $("#lg").onchange=async e=>{const f=e.target.files[0];if(f){logo=await load(URL.createObjectURL(f));draw(true)}};
+ $("#mk").onclick=async()=>{if(me.coins<8)return toast("You need 8 coins");if(!confirm("Create this livery for 8 coins?"))return;const b=$("#mk");b.disabled=true;try{const n=me.coins-8;await fs.doc("users/"+uid).update({coins:n});v.tx=[{t:Date.now(),d:-8,why:"Livery creation",p:me.coins,n},...v.tx].slice(0,60);me.coins=saved=n;head();await saveAll();draw(false);const blob=await new Promise(ok=>cv.toBlob(ok,"image/png")),l=document.createElement("a");l.href=URL.createObjectURL(blob);l.download="livery.png";document.body.appendChild(l);l.click();l.remove();draw(true);toast("Livery downloaded")}catch(x){toast(x.message)}b.disabled=false};
+ draw(true);
+}
 function mini(i){if(!lim())return;const G=MINI[i];$('#g').onclick=null;$('#g').innerHTML=`<div class='card'><h4>${G.n}</h4><div id='mb'></div></div>`;const root=$('#mb');let done=false;
  const fin=async(score,label)=>{if(done)return;done=true;const r=Math.max(0,Math.min(G.max,G.rw(score))),lb=label??score;me.games++;try{if(r){await coin(r,G.n+' ('+lb+')');if(G===featured()&&v.dc!==day())setTimeout(()=>{v.dc=day();coin(1,'Daily challenge').catch(()=>{v.dc=null})},2500)}else await saveAll()}catch(e){}const msg=G.n+': '+lb+' · '+(r?'+'+r+' 🪙':'0 coins');if(root.isConnected){root.onclick=null;root.innerHTML=`<div class='big'>${esc(msg)}</div>`}else toast(msg)};
  G.run(root,fin)}
@@ -776,8 +832,10 @@ function rps(){$("#g").innerHTML='<div class="card"><div class="row"><button dat
 
 async function profile(){const cl=me.claimCount||0;$m(`<div class="card"><h3>${esc(me.username)}</h3><p class="mu">User ID: ${esc(uid)}<br>Created: ${dt(me.created)}</p><div class="grid"><div class="stat mu">Coins<b>${me.coins}</b></div><div class="stat mu">Rank<b>${rank(me.earned)}</b></div><div class="stat mu">Games<b>${me.games}</b></div><div class="stat mu">Claims<b>${cl}</b></div></div><input id="nu" value="${esc(me.username)}" maxlength="24"><button id="sv">Save username</button> <button class="g" id="so">Sign out</button></div>`);$("#so").onclick=()=>firebase.auth().signOut().then(()=>location.reload());
  $("#sv").onclick=async()=>{const n=$("#nu").value.trim();if(n.length<3)return toast("Too short");const all=(await db.collection("users").get()).docs;if(all.some(d=>d.id!==uid&&(d.data().username||"").toLowerCase()===n.toLowerCase()))return toast("Username taken");me.username=n;await saveAll();toast("Saved");render()}}
-async function board(){const u=(await db.collection("users").get()).docs.map(d=>d.data()).sort((a,b)=>b.earned-a.earned).slice(0,50);
- $m(`<div class="card"><table><tr><th>#</th><th>User</th><th>Rank</th><th>Earned</th><th>Games</th></tr>${u.map((x,i)=>`<tr><td>${i+1}</td><td>${esc(x.username)}</td><td>${rank(x.earned)}</td><td>${x.earned}</td><td>${x.games}</td></tr>`).join("")}</table></div>`)}
+async function board(){const d=await fs.doc("garage/vip").get(),vip=(d.exists&&d.data().ids)||{};
+ if((await fs.doc("admins/"+uid).get()).exists&&!vip[uid]){vip[uid]=true;await fs.doc("garage/vip").set({ids:vip})}
+ const u=(await db.collection("users").get()).docs.map(x=>({...x.data(),vip:!!vip[x.id]})).sort((a,b)=>b.vip-a.vip||b.earned-a.earned).slice(0,50);
+ $m(`<div class="card"><table><tr><th>#</th><th>User</th><th>Rank</th><th>Earned</th><th>Games</th></tr>${u.map((x,i)=>`<tr><td>${x.vip?"👑":i+1-u.filter(y=>y.vip).length}</td><td>${esc(x.username)}</td><td>${x.vip?'<b style="color:#fbbf24">👑 ADMIN</b>':rank(x.earned)}</td><td>${x.earned}</td><td>${x.games}</td></tr>`).join("")}</table></div>`)}
 async function rewards(){const left=Math.max(0,me.lastClaim+WEEK-Date.now());
  $m(`<div class="card"><h4>Claim cooldown</h4>${left?"Next claim "+dt(me.lastClaim+WEEK):"You can claim now"}</div><div class="card"><h4>Giveaway claims</h4>${v.claims.map(c=>`<p>${CATS[c.cat]||"Giveaway"} #${c.slot} · ${dt(c.t)}</p>${credBox(c.cred)}`).join("")||'<span class="mu">None</span>'}</div><div class="card"><h4>Purchases</h4>${v.buys.map(c=>`<p>${esc(c.name)} · 🪙 ${c.price} · ${dt(c.t)}</p>${credBox(c.cred)}`).join("")||'<span class="mu">None</span>'}</div><div class="card"><h4>Coin history</h4><table><tr><th>When</th><th>Change</th><th>Reason</th><th>Before→After</th></tr>${v.tx.map(t=>`<tr><td>${dt(t.t)}</td><td>${t.d>0?"+":""}${t.d}</td><td>${esc(t.why)}</td><td>${t.p}→${t.n}</td></tr>`).join("")}</table></div>`)}
 
