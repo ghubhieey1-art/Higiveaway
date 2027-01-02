@@ -506,10 +506,14 @@ let giftsOn=false;const giving=new Set();
 function watchGifts(){if(giftsOn||!uid)return;giftsOn=true;
  fs.collection("gifts").where("to","==",uid).where("claimed","==",false).onSnapshot(async s=>{
   for(const d of s.docs){if(giving.has(d.id))continue;giving.add(d.id);const g=d.data(),n=Math.floor(+g.amount);if(!(n>=1&&n<=10000))continue;
-   const p=me.coins,tx=v.tx;
-   try{await fs.doc("gifts/"+d.id).update({claimed:true});
-    me.coins+=n;v.tx=[{t:Date.now(),d:n,why:"Gift from admin"+(g.note?": "+String(g.note).slice(0,60):""),p,n:me.coins},...v.tx].slice(0,60);
-    try{await saveAll()}catch(x){me.coins=p;v.tx=tx;head();throw x}
+   const p=me.coins;
+   try{const b=fs.batch();
+    b.update(fs.doc("gifts/"+d.id),{claimed:true});
+    b.update(fs.doc("users/"+uid),{coins:firebase.firestore.FieldValue.increment(n),lastGiftId:d.id});
+    await b.commit();
+    me.coins=p+n;saved=me.coins;
+    v.tx=[{t:Date.now(),d:n,why:"Gift from admin"+(g.note?": "+String(g.note).slice(0,60):""),p,n:me.coins},...v.tx].slice(0,60);
+    try{await db.doc("data/users/"+uid+"/vault").set(v)}catch(x){}
     head();toast("🎁 You received "+n+" coins"+(g.note?" — "+String(g.note).slice(0,60):""))}
    catch(e){toast("Gift could not be saved")}}
  },()=>{})}
@@ -945,4 +949,4 @@ async function adminp(){
  $("#ad").onclick=async()=>{const m=$("#one").value.trim().match(/([A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,})[\s:|,;]+(\S+)/);if(!m)return toast("Use email:password");if(mine.some(a=>split(a.cred)[0].toLowerCase()===m[1].toLowerCase()))return toast("Already added");let s=1;while(by[s])s++;if(s>500)return toast("Category is full");await addAcc(s,m[1]+":"+m[2]);toast("Added to slot "+String(s).padStart(3,"0"));render()};
  $("#sa").onclick=async()=>{const g=$("#sg").value.trim(),p=+$("#sp").value;if(!$("#sn").value.trim()||!/^[^\s:@]+@[^\s:@]+\.[^\s:@]+:\S+$/.test(g)||!(p>=0))return toast("Check fields");const sid="s"+Date.now(),bt=fs.batch();bt.set(fs.doc("shop/"+sid),{name:$("#sn").value.trim(),cat:$("#sc").value,price:p,desc:$("#sd").value.trim(),active:true});bt.set(fs.doc("shopSecrets/"+sid),{cred:g});await bt.commit();toast("Listing added");render()}}
 init();
-</script></body></html>
+</script><script>if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}))</script></body></html>
