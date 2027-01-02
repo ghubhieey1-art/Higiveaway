@@ -67,7 +67,7 @@ function init(){
    me={plays:[],...s.data()};saved=me.coins;start()}
   catch(e){$("#main").innerHTML='<div class="card">Error: '+esc(e.message)+'<br><span class="mu">Check that the database rules are published.</span></div>'}})}
 function start(){head();$("#nav").innerHTML=[["home","Giveaway"],["shop","Coin Shop"],["games","Games"],["profile","My Profile"],["board","Leaderboard"],["rewards","My Rewards"],["garage","Tuning Shop"],["livery","Livery Shop"],["daily","Daily"],["chat","Chat"],["feedback","Feedback"],["design","Design Studio"]].map(([k,l])=>`<button class="g ${tab===k?"on":""}" data-t="${k}">${l}</button>`).join("");
- $("#nav").onclick=e=>{if(e.target.dataset.t){tab=e.target.dataset.t;start()}};render()}
+ $("#nav").onclick=e=>{if(e.target.dataset.t){tab=e.target.dataset.t;start()}};render();navBadge();watchDMs();watchGifts()}
 const R={home,shop,games,profile,board,rewards,adminp,adminlogin,garage,livery,daily,chat,feedback,design};
 async function garage(){
  const T=me.tune=me.tune||{eng:0,turbo:0,tires:0,paint:-1,rim:0,glow:-1,own:[]};T.own=T.own||[];
@@ -484,10 +484,39 @@ async function feedback(){
  document.querySelectorAll("[data-fd]").forEach(b=>b.onclick=async()=>{await fs.doc("feedback/"+b.dataset.fd).delete();render()});
 }
 let peer=null,stop=[];
+let unreadN=0,dmReady=false,nameC={};
+const seenKey=()=>"chatSeen_"+uid;
+const getSeen=()=>{try{return +localStorage.getItem(seenKey())||0}catch(e){return 0}};
+function navBadge(){const b=document.querySelector('#nav [data-t="chat"]');if(b)b.textContent="Chat"+(unreadN?" 🔴 "+unreadN:"");document.title=(unreadN?"("+unreadN+") ":"")+"[HI] GIVEAWAY"}
+function markRead(){unreadN=0;try{localStorage.setItem(seenKey(),String(Date.now()))}catch(e){}navBadge()}
+async function whoIs(id){if(nameC[id])return nameC[id];try{const d=await db.doc("users/"+id).get();nameC[id]=(d.data().username)||"Someone"}catch(e){nameC[id]="Someone"}return nameC[id]}
+function watchDMs(){if(dmReady||!uid)return;dmReady=true;const seen=getSeen();let first=true;
+ fs.collection("dms").where("to","==",uid).onSnapshot(async s=>{
+  const bl=(v&&v.blocked)||[];
+  if(first){first=false;unreadN=s.docs.filter(d=>{const m=d.data();return m.t>seen&&!bl.includes(m.from)}).length;navBadge();return}
+  for(const c of s.docChanges()){if(c.type!=="added")continue;const m=c.doc.data();if(bl.includes(m.from))continue;
+   if(tab==="chat"&&peer===m.from&&!document.hidden){markRead();continue}
+   unreadN++;navBadge();const name=await whoIs(m.from),txt=String(m.text||"").slice(0,80);
+   toast("💬 "+name+": "+txt);
+   if(document.hidden&&"Notification" in window&&Notification.permission==="granted"){try{new Notification("New message from "+name,{body:txt,tag:"dm"})}catch(e){}}}
+ },()=>{})}
+document.addEventListener("click",e=>{if(e.target.dataset&&e.target.dataset.notif&&"Notification" in window){Notification.requestPermission().then(p=>{toast(p==="granted"?"Notifications on":"Notifications blocked in browser settings");render()})}});
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&tab==="chat"&&peer)markRead()});
+let giftsOn=false;const giving=new Set();
+function watchGifts(){if(giftsOn||!uid)return;giftsOn=true;
+ fs.collection("gifts").where("to","==",uid).where("claimed","==",false).onSnapshot(async s=>{
+  for(const d of s.docs){if(giving.has(d.id))continue;giving.add(d.id);const g=d.data(),n=Math.floor(+g.amount);if(!(n>=1&&n<=10000))continue;
+   const p=me.coins,tx=v.tx;
+   try{await fs.doc("gifts/"+d.id).update({claimed:true});
+    me.coins+=n;v.tx=[{t:Date.now(),d:n,why:"Gift from admin"+(g.note?": "+String(g.note).slice(0,60):""),p,n:me.coins},...v.tx].slice(0,60);
+    try{await saveAll()}catch(x){me.coins=p;v.tx=tx;head();throw x}
+    head();toast("🎁 You received "+n+" coins"+(g.note?" — "+String(g.note).slice(0,60):""))}
+   catch(e){toast("Gift could not be saved")}}
+ },()=>{})}
 async function chat(){
- stop.forEach(f=>f());stop=[];v.blocked=v.blocked||[];
+ stop.forEach(f=>f());stop=[];v.blocked=v.blocked||[];markRead();
  const users=(await fs.collection("users").get()).docs.filter(d=>d.id!==uid);
- $("#main").innerHTML=`<div class="card"><h3>✉️ Chat</h3><p class="mu">Never share passwords, phone numbers or your address.</p><select id="cu"><option value="">Choose a player</option>${users.map(d=>`<option value="${d.id}" ${d.id===peer?"selected":""}>${esc(d.data().username)}</option>`).join("")}</select><div id="cb"></div></div>`;
+ $("#main").innerHTML=`<div class="card"><h3>✉️ Chat</h3><p class="mu">Never share passwords, phone numbers or your address.</p>${"Notification" in window&&Notification.permission==="default"?'<button class="g" data-notif="1">🔔 Turn on notifications</button>':""}<select id="cu"><option value="">Choose a player</option>${users.map(d=>`<option value="${d.id}" ${d.id===peer?"selected":""}>${esc(d.data().username)}</option>`).join("")}</select><div id="cb"></div></div>`;
  $("#cu").onchange=e=>{peer=e.target.value||null;render()};
  if(!peer)return;
  const blocked=v.blocked.includes(peer),name=users.find(d=>d.id===peer)?.data().username||"Player";
@@ -883,6 +912,12 @@ async function adminp(){
  <div class="card"><h4>Claimed users</h4><input id="fs" placeholder="Search username / ID"><table id="ct"></table></div>`);
  const drawC=()=>{const f=$("#fs").value.toLowerCase();$("#ct").innerHTML="<tr><th>User</th><th>ID</th><th>Slot</th><th>Date</th></tr>"+cl.filter(d=>(d.data().username+d.data().uid).toLowerCase().includes(f)).map(d=>`<tr><td>${esc(d.data().username)}</td><td>${esc(d.data().uid.slice(0,8))}</td><td>${esc(d.id)}</td><td>${dt(d.data().t)}</td></tr>`).join("")};drawC();$("#fs").oninput=drawC;
  $("#lo").onclick=()=>{tab="home";start()};
+ {const ul=(await db.collection("users").get()).docs.sort((a,b)=>(a.data().username||"").localeCompare(b.data().username||"")),gs=(await fs.collection("gifts").get()).docs.sort((a,b)=>b.data().t-a.data().t).slice(0,8),nm={};ul.forEach(d=>nm[d.id]=d.data().username||"?");
+  const card=document.createElement("div");card.className="card";
+  card.innerHTML='<h4>🎁 Gift coins</h4><select id="gu"><option value="">Choose a player</option>'+ul.map(d=>'<option value="'+esc(d.id)+'">'+esc(d.data().username||"?")+' (🪙 '+(+d.data().coins||0)+')</option>').join("")+'</select><input id="ga" type="number" min="1" max="10000" inputmode="numeric" placeholder="Amount of coins (1 to 10000)"><input id="gn" maxlength="60" placeholder="Note for the player (optional)"><button id="gs">Send gift</button>'+(gs.length?'<table><tr><th>To</th><th>Coins</th><th>Status</th></tr>'+gs.map(d=>{const g=d.data();return '<tr><td>'+esc(nm[g.to]||g.to.slice(0,6))+'</td><td>'+(+g.amount||0)+'</td><td>'+(g.claimed?"Received":"Waiting")+'</td></tr>'}).join("")+'</table>':'');
+  $("#main").children[0].after(card);
+  $("#gs").onclick=async()=>{const to=$("#gu").value,n=Math.floor(+$("#ga").value);if(!to)return toast("Choose a player");if(!(n>=1&&n<=10000))return toast("Enter 1 to 10000 coins");if(!confirm("Send "+n+" coins to "+nm[to]+"?"))return;const b=$("#gs");b.disabled=true;
+   try{await fs.collection("gifts").add({to,from:uid,amount:n,note:$("#gn").value.trim().slice(0,60),claimed:false,t:Date.now()});toast("Gift sent");render()}catch(e){toast(e.message);b.disabled=false}}}
  $("#pv").onclick=()=>{ap=Math.max(0,ap-1);render()};$("#nx").onclick=()=>{ap=Math.min(9,ap+1);render()};
  $("#main").onclick=async e=>{const d=e.target.dataset;if(d.ac){ac=d.ac;ap=0;render()}if(d.x){await delAcc(d.x);render()}};
  $("#imp").onclick=async()=>{
